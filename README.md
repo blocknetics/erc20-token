@@ -1,6 +1,6 @@
 # 🟣 PURPLE Token (ERC-20)
 
-A production-ready ERC-20 token built with **Hardhat** and **OpenZeppelin v5**.
+A production-grade ERC-20 token built with **Hardhat** and **OpenZeppelin v5**, hardened with security best practices.
 
 | Property       | Value          |
 |----------------|----------------|
@@ -8,6 +8,7 @@ A production-ready ERC-20 token built with **Hardhat** and **OpenZeppelin v5**.
 | **Symbol**     | PRPL           |
 | **Decimals**   | 18             |
 | **Init Supply**| 1,000,000 PRPL |
+| **Max Supply** | 10,000,000 PRPL |
 
 ## Features
 
@@ -15,12 +16,15 @@ A production-ready ERC-20 token built with **Hardhat** and **OpenZeppelin v5**.
 - 🔥 **Burnable** — holders can destroy their tokens
 - 🔑 **Permit (EIP-2612)** — gasless approvals via off-chain signatures
 - 👑 **Ownable** — owner-only minting of new tokens
-- 🧪 **23 Tests** — full coverage across all features
+- 🛡️ **Supply Cap** — hard cap of 10M PRPL prevents unbounded inflation
+- ⏸️ **Pausable** — owner can halt all transfers in an emergency
+- 🧪 **55 Tests** — full coverage including security & attack vector tests
 
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/) ≥ 18
 - npm or yarn
+- [Slither](https://github.com/crytic/slither) (optional, for static analysis)
 
 ## Quick Start
 
@@ -36,6 +40,12 @@ npm test
 
 # 4. Run tests with gas reporting
 npm run test:gas
+
+# 5. Run coverage report
+npm run test:coverage
+
+# 6. Run static analysis (requires Slither)
+npm run audit:slither
 ```
 
 ## Project Structure
@@ -47,8 +57,9 @@ erc20-token/
 ├── scripts/
 │   └── deploy.js            # Deployment script
 ├── test/
-│   └── MyToken.test.js      # Full test suite
+│   └── MyToken.test.js      # Full test suite (55 tests)
 ├── hardhat.config.js        # Hardhat configuration
+├── slither.config.json      # Slither static analysis config
 ├── .env.example             # Environment variables template
 └── README.md
 ```
@@ -59,8 +70,10 @@ erc20-token/
 MyToken
   ├── ERC20           — Core token standard
   ├── ERC20Burnable   — burn() and burnFrom()
+  ├── ERC20Capped     — Hard supply cap (10M PRPL)
+  ├── ERC20Pausable   — Emergency pause/unpause
   ├── ERC20Permit     — permit() (EIP-2612)
-  └── Ownable         — mint() restricted to owner
+  └── Ownable         — mint(), pause(), unpause() restricted to owner
 ```
 
 ### Key Functions
@@ -70,10 +83,41 @@ MyToken
 | `transfer(to, amount)` | Public | Transfer tokens to another address |
 | `approve(spender, amount)` | Public | Authorize a spender |
 | `transferFrom(from, to, amount)` | Public | Transfer on behalf of another |
-| `mint(to, amount)` | Owner | Create new tokens |
+| `mint(to, amount)` | Owner | Create new tokens (within cap) |
 | `burn(amount)` | Public | Destroy own tokens |
 | `burnFrom(account, amount)` | Public | Burn with allowance |
 | `permit(owner, spender, value, deadline, v, r, s)` | Public | Gasless approval |
+| `pause()` | Owner | Halt all token transfers |
+| `unpause()` | Owner | Resume all token transfers |
+
+## Security Features
+
+### Supply Cap
+The token has a hard cap of **10,000,000 PRPL**. Even if the owner key is compromised, an attacker cannot inflate the supply beyond this limit.
+
+### Pausable
+The owner can `pause()` all transfers in an emergency (e.g., exploit detected). This halts transfers, minting, and burning until `unpause()` is called.
+
+### Mint Safeguards
+- Minting to the zero address is explicitly rejected with a custom `MintToZeroAddress` error
+- Cap enforcement prevents unbounded minting
+
+### Test Coverage
+
+| Category | Tests | Coverage |
+|----------|-------|----------|
+| Deployment | 5 | Basic sanity checks |
+| Transfers | 5 | Success, failure, edge cases |
+| Approvals & TransferFrom | 5 | Allowance management |
+| Minting | 2 | Owner access control |
+| Burning | 4 | Burn & burnFrom |
+| Permit (EIP-2612) | 2 | Gasless approvals |
+| Ownership | 3 | Ownership transfer & renounce |
+| **Supply Cap** | **6** | **Cap enforcement, multi-mint, burn+re-mint** |
+| **Pausable** | **11** | **Pause/unpause all operations, access control** |
+| **Mint Safeguards** | **3** | **Zero-address, zero-amount, smallest unit** |
+| **Edge Cases & Attack Vectors** | **9** | **Self-transfer, max approval, permit replay, wrong signer, post-renounce, double-spend pattern** |
+| **Total** | **55** | **100% coverage** |
 
 ## Deployment
 
@@ -100,17 +144,31 @@ npm run deploy:sepolia
 
 > ⚠️ **Never commit your `.env` file.** Use a dedicated test wallet for testnets.
 
+## Static Analysis
+
+To run Slither for automated vulnerability detection:
+
+```bash
+# Install Slither (one-time)
+pip3 install slither-analyzer
+
+# Run analysis
+npm run audit:slither
+```
+
 ## Customization
 
 Edit `contracts/MyToken.sol` to change:
 
 - **Token name & symbol** — update the `ERC20("PURPLE", "PRPL")` constructor args
+- **Supply cap** — change `MAX_SUPPLY` constant
 - **Initial supply** — change `INITIAL_SUPPLY` in `scripts/deploy.js`
 - **Access control** — swap `Ownable` for `AccessControl` for role-based permissions
 
 ## Security Notes
 
 - This contract uses audited **OpenZeppelin v5** libraries
+- 100% test coverage with attack vector testing
 - For production, consider a professional audit before mainnet deployment
 - Use hardware wallets for deployer/owner accounts on mainnet
 - Test thoroughly on testnets before going live
