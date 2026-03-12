@@ -66,14 +66,83 @@ erc20-token/
 
 ## Contract Architecture
 
+```mermaid
+graph TB
+    subgraph OpenZeppelin v5
+        ERC20["ERC20<br/><i>Core token standard</i>"]
+        Burnable["ERC20Burnable<br/><i>burn · burnFrom</i>"]
+        Capped["ERC20Capped<br/><i>Hard cap: 10M PRPL</i>"]
+        Pausable["ERC20Pausable<br/><i>Emergency pause/unpause</i>"]
+        Permit["ERC20Permit<br/><i>Gasless approvals (EIP-2612)</i>"]
+        Ownable["Ownable<br/><i>Access control</i>"]
+    end
+
+    MyToken["🟣 <b>MyToken (PRPL)</b><br/><i>Production ERC-20</i>"]
+
+    ERC20 --> MyToken
+    Burnable --> MyToken
+    Capped --> MyToken
+    Pausable --> MyToken
+    Permit --> MyToken
+    Ownable --> MyToken
+
+    MyToken -- "_update() override" --> Internal["Enforces cap + pause<br/>in every transfer"]
+
+    style MyToken fill:#7c3aed,stroke:#a78bfa,color:#fff
+    style Internal fill:#1e1b4b,stroke:#6366f1,color:#c7d2fe
 ```
-MyToken
-  ├── ERC20           — Core token standard
-  ├── ERC20Burnable   — burn() and burnFrom()
-  ├── ERC20Capped     — Hard supply cap (10M PRPL)
-  ├── ERC20Pausable   — Emergency pause/unpause
-  ├── ERC20Permit     — permit() (EIP-2612)
-  └── Ownable         — mint(), pause(), unpause() restricted to owner
+
+## Token Lifecycle Workflow
+
+```mermaid
+sequenceDiagram
+    participant Deployer
+    participant Contract as MyToken Contract
+    participant Owner
+    participant User A
+    participant User B
+
+    rect rgb(30, 27, 75)
+    Note over Deployer,Contract: Deployment
+    Deployer->>Contract: constructor(initialSupply)
+    Contract-->>Deployer: 1M PRPL minted
+    end
+
+    rect rgb(30, 58, 38)
+    Note over Owner,Contract: Minting (owner only)
+    Owner->>Contract: mint(to, amount)
+    Contract->>Contract: Check cap ≤ 10M
+    Contract-->>User A: New tokens minted
+    end
+
+    rect rgb(55, 48, 20)
+    Note over User A,User B: Transfers & Approvals
+    User A->>Contract: transfer(User B, amount)
+    Contract-->>User B: Tokens transferred
+    User A->>Contract: approve(User B, amount)
+    User B->>Contract: transferFrom(User A, User B, amount)
+    end
+
+    rect rgb(20, 50, 60)
+    Note over User A,Contract: Gasless Approval (EIP-2612)
+    User A->>User A: Sign permit off-chain
+    User B->>Contract: permit(owner, spender, value, deadline, v, r, s)
+    Contract-->>User B: Allowance set without User A gas
+    end
+
+    rect rgb(60, 20, 20)
+    Note over Owner,Contract: Emergency Controls
+    Owner->>Contract: pause()
+    Note over Contract: All transfers halted
+    Owner->>Contract: unpause()
+    Note over Contract: Transfers resumed
+    end
+
+    rect rgb(50, 20, 50)
+    Note over User A,Contract: Burn
+    User A->>Contract: burn(amount)
+    Contract->>Contract: Reduce total supply
+    end
 ```
 
 ### Key Functions
